@@ -912,6 +912,36 @@ def desktop_dir() -> str:
     return _shell_folder(0x0010)  # CSIDL_DESKTOPDIRECTORY
 
 
+def cpu_times() -> tuple[int, int]:
+    """开机以来全部核心的（空闲, 总）时间。"""
+    idle, kernel, user = wt.FILETIME(), wt.FILETIME(), wt.FILETIME()
+    kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user))
+    i, k, u = (t.dwHighDateTime << 32 | t.dwLowDateTime for t in (idle, kernel, user))
+    return i, k + u         # 内核时间里已经包含空闲时间
+
+
+def logon_age() -> float:
+    """桌面（资源管理器）启动了多少秒。开了快速启动时系统运行时间不会清零，不能用。"""
+    user32 = ctypes.WinDLL("user32")
+    user32.GetShellWindow.restype = wt.HWND
+    pid = wt.DWORD()
+    user32.GetWindowThreadProcessId(wt.HWND(user32.GetShellWindow()), ctypes.byref(pid))
+    open_process = ctypes.WinDLL("kernel32").OpenProcess
+    open_process.restype = wt.HANDLE
+    h = open_process(0x1000, False, pid.value) if pid.value else None
+    if not h:
+        return 0.0          # 桌面还没出来
+    try:
+        made, *rest = (wt.FILETIME() for _ in range(4))
+        if not kernel32.GetProcessTimes(wt.HANDLE(h), ctypes.byref(made),
+                                        *(ctypes.byref(t) for t in rest)):
+            return float("inf")
+        ticks = made.dwHighDateTime << 32 | made.dwLowDateTime
+        return time.time() - (ticks / 1e7 - 11644473600)
+    finally:
+        kernel32.CloseHandle(wt.HANDLE(h))
+
+
 def startup_dir() -> str:
     return _shell_folder(0x0007)  # CSIDL_STARTUP
 
@@ -1003,10 +1033,10 @@ def install_startup() -> bool:
     path = startup_lnk()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if getattr(sys, "frozen", False):
-        create_shortcut(path, script_path(), "", project_dir(),
+        create_shortcut(path, script_path(), "--startup", project_dir(),
                         "2.4G", script_path())
     else:
-        create_shortcut(path, pythonw_path(), f'"{script_path()}"',
+        create_shortcut(path, pythonw_path(), f'"{script_path()}" --startup',
                         project_dir(), "2.4G", pythonw_path())
     if os.path.isfile(path):
         try:

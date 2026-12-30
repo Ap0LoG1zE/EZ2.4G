@@ -5,6 +5,7 @@ import ctypes
 import ctypes.wintypes as wt
 import os
 import threading
+import time
 from typing import Callable, Optional
 
 from . import backend as be
@@ -14,12 +15,17 @@ from .tray import (Tray, WM_APP_INTERVAL, WM_APP_REFRESH, WM_APP_SHOW, WM_CLOSE,
 
 APP_ID = "2.4GDevice.BatteryPanel"
 PRELOAD_DELAY = 2.0     # 托盘出现后，隔多久在后台预加载界面（秒）
+# 开机启动时只跑托盘和读电量，等系统闲下来再加载界面，不和别的启动项抢资源
+BOOT_MIN, BOOT_MAX = 20, 180    # 最少、最多等多久（秒）
+BOOT_STEP = 2.0                 # 每隔多久看一次 CPU
+BOOT_IDLE, BOOT_CALM = 0.25, 3  # 占用低于 25%，连续几次算稳定
 _THEME = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 
 
 class App:
-    def __init__(self, panel_only: bool = False):
+    def __init__(self, panel_only: bool = False, booting: bool = False):
         self.panel_only = panel_only
+        self.booting = booting      # 开机启动，还没等到系统稳定
         cfg = be.load_config()
         self.interval = be.clamp_interval(cfg.get("interval", 60))
         self.devices = be.load_saved_devices()
@@ -174,7 +180,10 @@ class App:
                 self.pending_adds.append(
                     {"vid": vid, "pid": pid, "name": r.name, "kind": r.kind,
                      "level": r.level if r.ok else None})
-            self.request_show(None)
+            if self.booting:
+                self.show_key = self.show_key or ""     # 等界面加载好再问
+            else:
+                self.request_show(None)
 
     # -- 界面操作 ----------------------------------------------------------
     def request_show(self, key: Optional[str]):
@@ -262,6 +271,18 @@ class App:
         self.on_quit()
 
     # -- 主循环 ------------------------------------------------------------
+    def _wait_calm(self):
+        """等开机的忙碌过去；用户点开托盘或退出时立即返回。"""
+        start, calm, last = time.monotonic(), 0, be.cpu_times()
+        while not self.wake.wait(BOOT_STEP):
+            now = be.cpu_times()
+            total = now[1] - last[1]
+            busy = 1 - (now[0] - last[0]) / total if total else 1
+            calm = calm + 1 if busy < BOOT_IDLE else 0
+            last, waited = now, time.monotonic() - start
+            if waited >= BOOT_MAX or (waited >= BOOT_MIN and calm >= BOOT_CALM):
+                return
+
     def run(self):
         if not self.panel_only:
             self.tray = Tray(self)
@@ -271,6 +292,9 @@ class App:
         threading.Thread(target=be.migrate_startup_link, daemon=True).start()
         if self.panel_only:
             self.show_key = ""
+        elif self.booting:
+            self._wait_calm()
+            self.booting = False
         else:
             # 先让托盘出现并读完电量，再加载较重的 Qt；用户点开则立即加载
             self.wake.wait(PRELOAD_DELAY)
@@ -299,7 +323,7 @@ def _register_identity():
     be.shell32.SetCurrentProcessExplicitAppUserModelID(ctypes.c_wchar_p(APP_ID))
 
 
-def run_gui(panel_only: bool = False) -> int:
+def run_gui(panel_only: bool = False, booting: bool = False) -> int:
     be.kernel32.CreateMutexW.restype = wt.HANDLE
     ctypes.set_last_error(0)
     # EZ24_PROFILE 只供测试：与正在使用的程序并存
@@ -315,7 +339,8 @@ def run_gui(panel_only: bool = False) -> int:
     # 每显示器 DPI（V2），与 Qt 的设置一致，托盘图标按真实像素绘制
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     _register_identity()
-    App(panel_only).run()
+    # 旧快捷方式没有 --startup，刚登录不久也算开机启动
+    App(panel_only, booting or be.logon_age() < 180).run()
     return 0
 
 
@@ -325,6 +350,7 @@ HELP = """2.4G 外设电量
   --once       读一次电量并打印
   --list       列出 HID 接口
   --panel      只打开浮层，不常驻托盘
+  --startup    开机自启用：先只跑托盘，系统空闲后再加载界面
   --install    创建开机自启和桌面入口
 """
 
@@ -342,5 +368,5 @@ def main(argv: list[str]) -> int:
     elif "--install" in argv:
         be.install_all()
     else:
-        return run_gui("--panel" in argv)
+        return run_gui("--panel" in argv, "--startup" in argv)
     return 0

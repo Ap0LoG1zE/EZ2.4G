@@ -74,6 +74,7 @@ python my_devices.py
 | `--once` | 读一次电量并打印 |
 | `--list` | 列出 HID 接口 |
 | `--panel` | 只打开浮层 |
+| `--startup` | 开机自启用：先只跑托盘，系统空闲后再加载界面 |
 | `--install` | 创建开机自启和桌面入口 |
 
 打包：
