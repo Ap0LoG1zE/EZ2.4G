@@ -1,89 +1,107 @@
-# 2.4G 外设电量
+# EZ2.4G
 
-Windows 10/11 的 2.4G 无线外设电量托盘工具。纯 Python 标准库（`ctypes` + `tkinter`），零第三方依赖。
+在 Windows 托盘里显示 2.4G 无线鼠标、键盘、耳机和手柄的电量，不用开着厂商软件。
 
-![面板](docs/panel.png)
+![浮层：每台设备一个电量圆环](docs/flyout.png)
 
-托盘里每台设备一个电量圆环：
+托盘里每台设备也有一个小圆环：
 
-![托盘](docs/tray.png)
+![托盘圆环](docs/tray.png)
 
 ## 下载
 
-- **免安装**：到 [Releases](https://github.com/Ap0LoG1zE/EZ2.4G/releases) 下载 `2.4G.exe`，双击运行。
-- **源码**：下载 `my_devices.py`，安装 Python 3.10+ 后运行：
+到 [Releases](https://github.com/Ap0LoG1zE/EZ2.4G/releases/latest) 下载 `EZ2.4G-v1.2.0.zip`，解压后运行 `2.4G.exe`。旁边的 `_internal` 文件夹要一起保留。
+
+- 需要 Windows 10/11 x64
+- 程序没有签名，SmartScreen 拦截时点「更多信息 → 仍要运行」
+
+## 使用
+
+1. 运行后插入无线接收器，浮层会询问是否添加。接收器已经插着的话，拔插一次。
+2. 左键点托盘圆环刷新，右键打开浮层。
+3. 浮层右侧的「⋯」是设置：开机自启、刷新间隔、改名、改图标、删除设备、退出。
+
+| 看到的样子 | 含义 |
+|---|---|
+| 圆环变淡 | 设备在休眠或没连上，显示的是上次的电量 |
+| 名字前有闪电 | 正在充电 |
+| 蓝色的名字 | 还不认识这台设备，点名字可以[教它读电量](#教它读新设备) |
+
+鼠标停在圆环上可以看到完整名字、电量数字和更新时间。
+
+## 支持哪些设备
+
+内置了 ATK、迈丛、VXE、VGN、雷柏、罗技、雷蛇、赛睿、HyperX、海盗船、ROG、狼蛛、达尔优、西伯利亚等品牌的协议，也支持标准 HID 电量和 XInput 手柄。
+
+**完整型号见 [docs/DEVICES.md](docs/DEVICES.md)。**
+
+作者只有 ATK A9 Air 和迈丛 V9 Turbo，其余型号按公开资料移植，还没有在真机上确认。能用或读数不对，都欢迎[提 issue](https://github.com/Ap0LoG1zE/EZ2.4G/issues) 告诉我。
+
+## 教它读新设备
+
+需要先装 [USBPcap](https://desowin.org/usbpcap/) 并重启电脑。
+
+1. 彻底退出厂商软件，包括托盘图标
+2. 在浮层里点蓝色的设备名，再点「开始抓包」，允许管理员权限
+3. 打开厂商软件，等它显示电量
+4. 点「停止」，填入那个电量
+
+程序会找出哪个字节是电量，再向设备重新问一次，读回同样的数字才保存。如果有不止一个可能，会请你等电量变化后再抓一次。
+
+| 提示 | 处理 |
+|---|---|
+| 驱动还没有生效 | 装完 USBPcap 要重启一次电脑 |
+| 没有找到这个接收器 | 直接插在电脑上，抓包时拔插一次 |
+| 没有抓到通信 | 先彻底退出厂商软件，开始抓包后再打开 |
+| 设备没有应答 | 动一下设备唤醒它，再点「确定」 |
+
+还是不行，就点「导出诊断」，把文件附在 issue 里。加密的协议学不会。
+
+抓包时只留下这台设备的请求和回复。鼠标移动、按键、声音和其他设备的数据不会写入硬盘，抓到的内容用完即删。
+
+## 从源码运行
+
+需要 Python 3.10 以上。
 
 ```bat
+pip install -r requirements.txt
 python my_devices.py
 ```
 
-## 用法
+| 参数 | 作用 |
+|---|---|
+| （无） | 常驻托盘 |
+| `--once` | 读一次电量并打印 |
+| `--list` | 列出 HID 接口 |
+| `--panel` | 只打开浮层 |
+| `--install` | 创建开机自启和桌面入口 |
+
+打包：
 
 ```bat
-python my_devices.py            :: 托盘常驻
-python my_devices.py --once     :: 读一次并打印
-python my_devices.py --list     :: 列出 HID 接口
-python my_devices.py --panel    :: 只开面板
-python my_devices.py --install  :: 开机自启 + 桌面入口
+pip install pyinstaller
+pyinstaller 2.4G.spec
 ```
 
-配置在 `%APPDATA%\BatteryTray\config.json`，保存已添加设备、协议、上次电量和刷新间隔。
+结果在 `dist\2.4G`。
 
-## 功能
+## 代码结构
 
-- 托盘常驻，左键刷新，右键打开面板
-- 插入新设备时弹窗确认添加，显示设备名、VID:PID 和电量
-- 双击设备名重命名；右键卡片删除设备（同时清掉它的协议和上次电量）
-- 设备休眠时显示上次电量，标注「上次更新 HH:MM」
-- 开机自启、自动刷新、只读查询
+| 文件 | 内容 |
+|---|---|
+| `my_devices.py` | 入口 |
+| `ez24/app.py` | 刷新、热插拔、启动流程、命令行 |
+| `ez24/backend.py` | HID 读取、配置、开机自启 |
+| `ez24/vendors.py` | 厂商协议和读取流程 |
+| `ez24/octans.py` | 从 Octans 移植的协议 |
+| `ez24/capture.py` `usbcap.py` `learn.py` | 抓包、过滤、找出电量字节 |
+| `ez24/tray.py` | 托盘图标（Win32） |
+| `ez24/ui.py` `acrylic.py` | 浮层界面（Qt）和亚克力背景 |
 
-## 支持的协议
+配置在 `%APPDATA%\BatteryTray\config.json`。
 
-读取顺序：**标准 HID → 厂商协议 → 抓包协议**。前两者来自内置表，第三条是用户自己抓包学到的。
+## 许可证和致谢
 
-| 设备 | VID:PID | 协议 |
-|---|---|---|
-| ATK A9 Air（鼠标） | `373B:1278` | 17 字节，`08 04 … 49`，电量 `[6]` |
-| ATK N9V2（耳机） | `373B:1262` | 64 字节，`55 65 <电量> <状态>` |
-| MCHOSE V9 Turbo+ | `3837:600A` | 同上 |
-| MCHOSE V9 Turbo | `3837:600D` | 同上 |
-| MCHOSE Z75S（键盘） | `258A:01BB` | 20 字节，report `0x13`，cmd `0x4A`，末字节校验和，电量 `[5]` |
-| 达尔优 A950 | `260D:1175` | 17 字节，方案同 ATK，电量 `[6]` |
-| VXE | `373B:10C9` | 同上 |
-| Imecoo | `3554:FB34` | 同上 |
-| 西伯利亚 T7 | `36F9:*` | 64 字节，`55 65 00`，电量 `[3]` |
-| 雷柏 VT3S | `24AE:1411` | 19 字节，设备主动上报，电量 `[8]` |
+以 [GPL-3.0](LICENSE) 发布。v1.1.0 及更早的版本仍是 MIT。
 
-以上协议参数来自 [sdparklab/Voltide](https://github.com/sdparklab/Voltide)（MIT）。
-
-## 未知设备抓包
-
-需要 [USBPcap](https://desowin.org/usbpcap/) 和管理员权限。
-
-1. 关闭厂家驱动（托盘也退出）
-2. 点「开始抓包」，允许管理员权限
-3. 打开厂家驱动，让它显示一次电量，记下数字
-4. 点「停止」，填入那个电量
-5. 只有一个字节符合 → 直接保存
-6. 多个字节符合 → 换一个相差 10% 以上的电量再抓一次，按差值匹配
-
-保存后立即回读验证：先发请求，失败则被动监听输入报告；仍失败会删除协议并提示「抓包中不含电量数据」。
-
-分析时会过滤描述符、EP0 标准控制请求、字符串描述符和全零报告；HID Feature Report 和厂商自定义报告保留。
-
-## 限制
-
-- 仅 Windows 10/11 x64
-- 电量由设备上报，可能是 5% 步进
-- 加密或私有握手协议无法通过抓包获取
-- 圆角用 `SetWindowRgn` 裁剪，边缘有锯齿（Tk 无抗锯齿）
-
-## 文件
-
-- `my_devices.py`：主程序（抓包助手已内置）
-- `app.ico`：图标
-- `docs/panel.png`、`docs/tray.png`：截图
-
-## 许可证
-
-[MIT](LICENSE)
+协议主要来自 [Octans](https://github.com/s0ng1v/Octans) 和 [Voltide](https://github.com/sdparklab/Voltide)，部分字段定义参照 [Solaar](https://github.com/pwr-Solaar/Solaar) 和 [OpenRazer](https://github.com/openrazer/openrazer)。各项目的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
