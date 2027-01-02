@@ -1,0 +1,4 @@
+tests/golden.json -diff linguist-generated
+* text=auto eol=lf
+*.ico binary
+*.png binary

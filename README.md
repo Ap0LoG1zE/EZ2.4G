@@ -15,6 +15,10 @@
 - 需要 Windows 10/11 x64
 - 程序没有签名，SmartScreen 拦截时点「更多信息 → 仍要运行」
 
+### Rust 版：Voltring
+
+同一个工具的 Rust 重写版，单个 exe，约 1 MB，只有托盘时约占 2.4 MB 内存。到 [voltring-v0.1.0](https://github.com/Ap0LoG1zE/EZ2.4G/releases/tag/voltring-v0.1.0) 下载 `Voltring.exe`，说明见 [voltring/README.md](voltring/README.md)。它没有抓包学习功能；两个版本不要同时运行。
+
 ## 使用
 
 1. 运行后插入无线接收器，浮层会询问是否添加。接收器已经插着的话，拔插一次。

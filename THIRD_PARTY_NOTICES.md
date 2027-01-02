@@ -49,3 +49,9 @@ SOFTWARE.
 ## Qt for Python（PySide6）
 
 打包版附带 [PySide6](https://doc.qt.io/qtforpython-6/)，以 LGPL-3.0 使用，动态库在 `_internal\PySide6`，可以替换。
+
+## Rust 版（voltring/）
+
+`voltring/src/protocol/` 里的协议由上面的 Python 代码改写成 Rust（2027 年 1 月），来源和许可证不变。
+
+程序里静态链接了 [windows-rs](https://github.com/microsoft/windows-rs)（Microsoft）、[serde_json](https://github.com/serde-rs/json) 及其依赖，均可按 MIT 许可证使用，版权归各自作者，完整列表见 `voltring/Cargo.lock`。

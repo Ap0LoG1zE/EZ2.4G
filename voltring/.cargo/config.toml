@@ -1,0 +1,4 @@
+# GNU ld 打不开含中文的输出路径，换用工具链自带的 rust-lld
+[target.x86_64-pc-windows-gnu]
+linker = "rust-lld"
+rustflags = ["-C", "linker-flavor=ld.lld", "-C", "link-self-contained=yes"]
